@@ -1,0 +1,270 @@
+{
+  "name": "stability-stats",
+  "description": "React 级别稳定性统计。通过 eagle search expert 直连 ES 集群 wpt_sfai_default 查询，计算错误率、中断率、成功率，支持按业务、错误码、错误名称下钻分析。",
+  "cluster": "wpt_sfai_default",
+  "usage": {
+    "step1": "查询 duplex_react 获取总 React 数 + 状态分布（含分业务）",
+    "step2": "查询 duplex_react 获取错误 React 的错误码和错误名称分布",
+    "step3": "查询 duplex_react 获取中断 React 的分业务统计",
+    "step4": "客户端汇总计算错误率、中断率、成功率",
+    "step5": "如需深入分析错误原因，查询 duplex_react 获取错误详情",
+    "step6": "如需会话维度统计，查询 duplex_session"
+  },
+  "excludedStatus": ["isDelete=1"],
+  "note": "排除 isDelete=1 的记录。status 枚举值为大写：INIT/PENDING/PROCESSING/INTERRUPTED/COMPLETE/ERROR/MERGED",
+  "queries": {
+    "totalReacts": {
+      "description": "总 React 数 + 状态分布（含分业务统计）",
+      "index": "duplex_react",
+      "dsl": {
+        "size": 0,
+        "query": {
+          "bool": {
+            "must": [
+              {
+                "range": {
+                  "createdAt": {
+                    "gte": "{{gte}}",
+                    "lte": "{{lte}}"
+                  }
+                }
+              }
+            ],
+            "must_not": [
+              {"term": {"isDelete": 1}}
+            ]
+          }
+        },
+        "aggs": {
+          "total_reacts": {
+            "cardinality": {
+              "field": "id",
+              "precision_threshold": 10000
+            }
+          },
+          "by_status": {
+            "terms": {
+              "field": "status",
+              "size": 20
+            }
+          },
+          "by_bizId": {
+            "terms": {
+              "field": "bizId",
+              "size": 50
+            },
+            "aggs": {
+              "by_status": {
+                "terms": {
+                  "field": "status",
+                  "size": 20
+                }
+              }
+            }
+          }
+        }
+      },
+      "postProcess": "统计 by_status.buckets 中各状态的 doc_count，计算错误率（ERROR）、中断率（INTERRUPTED）、成功率（COMPLETE）"
+    },
+    "errorReacts": {
+      "description": "错误 React 详情（按 errorCode 和 errorDetail.name 聚合）",
+      "index": "duplex_react",
+      "note": "筛选 status=ERROR 的记录，按 errorCode 和 errorDetail.name 聚合，并按 bizId 分组",
+      "dsl": {
+        "size": 0,
+        "query": {
+          "bool": {
+            "must": [
+              {
+                "term": {
+                  "status": "ERROR"
+                }
+              },
+              {
+                "range": {
+                  "createdAt": {
+                    "gte": "{{gte}}",
+                    "lte": "{{lte}}"
+                  }
+                }
+              }
+            ],
+            "must_not": [
+              {"term": {"isDelete": 1}}
+            ]
+          }
+        },
+        "aggs": {
+          "by_error_code": {
+            "terms": {
+              "field": "errorCode",
+              "size": 50,
+              "missing": -1
+            },
+            "aggs": {
+              "by_error_name": {
+                "terms": {
+                  "field": "errorDetail.name.keyword",
+                  "size": 20,
+                  "missing": "unknown"
+                }
+              }
+            }
+          },
+          "by_error_name": {
+            "terms": {
+              "field": "errorDetail.name.keyword",
+              "size": 50,
+              "missing": "unknown"
+            }
+          },
+          "by_bizId": {
+            "terms": {
+              "field": "bizId",
+              "size": 50
+            },
+            "aggs": {
+              "by_error_code": {
+                "terms": {
+                  "field": "errorCode",
+                  "size": 20,
+                  "missing": -1
+                }
+              }
+            }
+          }
+        }
+      },
+      "postProcess": "统计 by_error_code.buckets 中各错误码的 doc_count，嵌套 by_error_name 中各错误名称的 doc_count"
+    },
+    "interruptedReacts": {
+      "description": "被中断的 React 统计",
+      "index": "duplex_react",
+      "note": "筛选 status=INTERRUPTED 的记录，按 bizId 分组统计",
+      "dsl": {
+        "size": 0,
+        "query": {
+          "bool": {
+            "must": [
+              {
+                "term": {
+                  "status": "INTERRUPTED"
+                }
+              },
+              {
+                "range": {
+                  "createdAt": {
+                    "gte": "{{gte}}",
+                    "lte": "{{lte}}"
+                  }
+                }
+              }
+            ],
+            "must_not": [
+              {"term": {"isDelete": 1}}
+            ]
+          }
+        },
+        "aggs": {
+          "by_bizId": {
+            "terms": {
+              "field": "bizId",
+              "size": 50
+            }
+          }
+        }
+      },
+      "postProcess": "统计 by_bizId.buckets 中各业务的中断 React 数"
+    },
+    "errorDetailAnalysis": {
+      "description": "错误详情深度分析（查询具体 errorDetail 内容）",
+      "index": "duplex_react",
+      "note": "查询 status=ERROR 的 React 详情，从 errorDetail.detail 中提取真实原因",
+      "dsl": {
+        "size": 50,
+        "query": {
+          "bool": {
+            "must": [
+              {
+                "term": {
+                  "status": "ERROR"
+                }
+              },
+              {
+                "range": {
+                  "createdAt": {
+                    "gte": "{{gte}}",
+                    "lte": "{{lte}}"
+                  }
+                }
+              }
+            ],
+            "must_not": [
+              {"term": {"isDelete": 1}}
+            ]
+          }
+        },
+        "_source": ["id", "sessionId", "bizId", "errorCode", "errorDetail", "status", "summary", "traceId", "createdAt"]
+      },
+      "postProcess": "分析每条记录的 errorDetail 字段，提取错误码、错误名称和错误详情。按 errorCode 和 errorDetail.name 归类统计高频错误原因"
+    },
+    "sessionStats": {
+      "description": "会话维度统计",
+      "index": "duplex_session",
+      "note": "按 bizId 分组统计会话数，按 status 统计会话状态",
+      "dsl": {
+        "size": 0,
+        "query": {
+          "bool": {
+            "must": [
+              {
+                "range": {
+                  "createdAt": {
+                    "gte": "{{gte}}",
+                    "lte": "{{lte}}"
+                  }
+                }
+              }
+            ],
+            "must_not": [
+              {"term": {"isDelete": 1}}
+            ]
+          }
+        },
+        "aggs": {
+          "total_sessions": {
+            "cardinality": {
+              "field": "id",
+              "precision_threshold": 10000
+            }
+          },
+          "by_bizId": {
+            "terms": {
+              "field": "bizId",
+              "size": 50
+            },
+            "aggs": {
+              "session_count": {
+                "cardinality": {
+                  "field": "id",
+                  "precision_threshold": 1000
+                }
+              }
+            }
+          },
+          "by_status": {
+            "terms": {
+              "field": "status",
+              "size": 20
+            }
+          }
+        }
+      },
+      "postProcess": "统计 by_bizId.buckets 中各业务的会话数，by_status.buckets 中各状态的会话数"
+    }
+  },
+  "withBizId": {
+    "description": "查询指定 bizId 的稳定性数据",
+    "modify": "在 query.bool.must 中添加 {\"term\": {\"bizId\": \"{{bizId}}\"}}"
+  }
+}

@@ -1,0 +1,78 @@
+{
+  "name": "term-query",
+  "description": "精确匹配查询基础模板。用于按字段精确查找记录。",
+  "usage": {
+    "step1": "修改 index、field、value",
+    "step2": "按需添加时间范围或其他过滤条件",
+    "step3": "提交查询"
+  },
+  "dsl": {
+    "query": {
+      "term": {
+        "{{field}}": "{{value}}"
+      }
+    },
+    "size": 100,
+    "sort": [{"createdAt": "desc"}]
+  },
+  "patterns": {
+    "withTimeRange": {
+      "description": "带时间范围的精确查询",
+      "dsl": {
+        "query": {
+          "bool": {
+            "must": [
+              {
+                "term": {
+                  "{{field}}": "{{value}}"
+                }
+              },
+              {
+                "range": {
+                  "createdAt": {
+                    "gte": "{{gte}}",
+                    "lte": "{{lte}}"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "size": 100
+      }
+    },
+    "multiTerm": {
+      "description": "多字段精确匹配",
+      "dsl": {
+        "query": {
+          "bool": {
+            "must": [
+              {
+                "term": {
+                  "{{field1}}": "{{value1}}"
+                }
+              },
+              {
+                "term": {
+                  "{{field2}}": "{{value2}}"
+                }
+              }
+            ]
+          }
+        },
+        "size": 100
+      }
+    }
+  },
+  "commonFields": {
+    "sessionId": "会话ID",
+    "id": "记录唯一标识",
+    "bizId": "业务标识",
+    "reactId": "React ID",
+    "msgId": "消息ID",
+    "status": "状态（init/pending/processing/interrupted/complete/error/merged）",
+    "errorCode": "错误码",
+    "errorDetail.name.keyword": "错误名称",
+    "traceId": "链路追踪ID"
+  }
+}

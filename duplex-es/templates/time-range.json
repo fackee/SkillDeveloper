@@ -1,0 +1,78 @@
+{
+  "name": "time-range",
+  "description": "时间范围查询基础模板。用于生成带时间范围的查询，自动计算时间戳。",
+  "usage": {
+    "step1": "计算时间戳：node -e \"计算 gte/lte\"",
+    "step2": "生成实例到 /tmp/es-query-{name}.json",
+    "step3": "按需修改 DSL（添加 filter、aggs 等）",
+    "step4": "提交查询"
+  },
+  "timeExpressions": {
+    "yesterday": "昨天 00:00:00 ~ 23:59:59",
+    "today": "今天 00:00:00 ~ 23:59:59",
+    "last 7 days": "最近7天",
+    "last 24 hours": "最近24小时",
+    "last 1 hour": "最近1小时"
+  },
+  "dsl": {
+    "query": {
+      "range": {
+        "createdAt": {
+          "gte": "{{gte}}",
+          "lte": "{{lte}}"
+        }
+      }
+    },
+    "size": 100,
+    "sort": [{"createdAt": "desc"}]
+  },
+  "examples": {
+    "withAggregation": {
+      "description": "添加聚合统计",
+      "dsl": {
+        "query": {
+          "range": {
+            "createdAt": {
+              "gte": "{{gte}}",
+              "lte": "{{lte}}"
+            }
+          }
+        },
+        "size": 0,
+        "aggs": {
+          "by_field": {
+            "terms": {
+              "field": "{{fieldName}}",
+              "size": 20
+            }
+          }
+        }
+      }
+    },
+    "withFilter": {
+      "description": "添加过滤条件",
+      "dsl": {
+        "query": {
+          "bool": {
+            "must": [
+              {
+                "range": {
+                  "createdAt": {
+                    "gte": "{{gte}}",
+                    "lte": "{{lte}}"
+                  }
+                }
+              },
+              {
+                "term": {
+                  "{{filterField}}": "{{filterValue}}"
+                }
+              }
+            ]
+          }
+        },
+        "size": 100
+      }
+    }
+  }
+}

@@ -1,0 +1,119 @@
+{
+  "name": "aggregation",
+  "description": "聚合查询基础模板。用于统计分布、分组计数等场景。",
+  "usage": {
+    "step1": "复制 DSL 结构",
+    "step2": "修改 index、时间范围、聚合字段",
+    "step3": "提交查询"
+  },
+  "dsl": {
+    "size": 0,
+    "query": {
+      "range": {
+        "createdAt": {
+          "gte": "{{gte}}",
+          "lte": "{{lte}}"
+        }
+      }
+    },
+    "aggs": {
+      "by_field": {
+        "terms": {
+          "field": "{{fieldName}}",
+          "size": 20
+        }
+      }
+    }
+  },
+  "patterns": {
+    "singleAgg": {
+      "description": "单字段聚合",
+      "dsl": {
+        "size": 0,
+        "aggs": {
+          "by_{{name}}": {
+            "terms": {
+              "field": "{{fieldName}}",
+              "size": 20
+            }
+          }
+        }
+      }
+    },
+    "multiAgg": {
+      "description": "多字段聚合",
+      "dsl": {
+        "size": 0,
+        "aggs": {
+          "by_{{name1}}": {
+            "terms": {
+              "field": "{{field1}}",
+              "size": 20
+            }
+          },
+          "by_{{name2}}": {
+            "terms": {
+              "field": "{{field2}}",
+              "size": 20
+            }
+          }
+        }
+      }
+    },
+    "nestedAgg": {
+      "description": "嵌套聚合（如按 A 分组后按 B 统计）",
+      "dsl": {
+        "size": 0,
+        "aggs": {
+          "by_{{name1}}": {
+            "terms": {
+              "field": "{{field1}}",
+              "size": 20
+            },
+            "aggs": {
+              "by_{{name2}}": {
+                "terms": {
+                  "field": "{{field2}}",
+                  "size": 10
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "filterAgg": {
+      "description": "带过滤条件的聚合",
+      "dsl": {
+        "size": 0,
+        "query": {
+          "bool": {
+            "must": [
+              {
+                "range": {
+                  "createdAt": {
+                    "gte": "{{gte}}",
+                    "lte": "{{lte}}"
+                  }
+                }
+              },
+              {
+                "term": {
+                  "{{filterField}}": "{{filterValue}}"
+                }
+              }
+            ]
+          }
+        },
+        "aggs": {
+          "by_{{name}}": {
+            "terms": {
+              "field": "{{fieldName}}",
+              "size": 20
+            }
+          }
+        }
+      }
+    }
+  }
+}
